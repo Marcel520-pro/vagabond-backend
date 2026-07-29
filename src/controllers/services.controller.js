@@ -1,73 +1,9 @@
 const { v4: uuidv4 } = require("uuid");
-const services = require("../data/services.data");
+const Service = require("../models/Service");
+const Category = require("../models/Category");
 
-function getAllServices(req, res) {
-  const { categoryId, q } = req.query;
-  let result = services;
-
-  if (categoryId) {
-    result = result.filter((s) => s.categoryId === categoryId);
-  }
-
-  if (q) {
-    const search = q.toLowerCase();
-    result = result.filter((s) => s.title.toLowerCase().includes(search));
-  }
-
-  res.json(result);
-}
-
-function getServiceById(req, res) {
-  const service = services.find((s) => s.id === req.params.id);
-  if (!service) {
-    return res.status(404).json({ error: "Service introuvable" });
-  }
-  res.json(service);
-}
-
-function createService(req, res) {
-  const { title, categoryId, price, description, image } = req.body;
-
-  if (req.user.role !== "seller") {
-    return res.status(403).json({ error: "Seuls les prestataires peuvent publier un service" });
-  }
-
-  if (!title || !categoryId || !price) {
-    return res.status(400).json({ error: "title, categoryId et price sont requis" });
-  }
-
-  if (Number(price) <= 0) {
-    return res.status(400).json({ error: "Le prix doit être supérieur à zéro" });
-  }
-
-  const newService = {
-    id: `srv-${uuidv4().slice(0, 8)}`,
-    title,
-    categoryId,
-    sellerId: req.user.id,
-    price: Number(price),
-    rating: 0,
-    reviews: 0,
-    image: image || null,
-    description: description || "",
-  };
-
-  services.push(newService);
-  res.status(201).json(newService);
-}
-
-function deleteService(req, res) {
-  const index = services.findIndex((s) => s.id === req.params.id);
-  if (index === -1) {
-    return res.status(404).json({ error: "Service introuvable" });
-  }
-
-  if (services[index].sellerId !== req.user.id) {
-    return res.status(403).json({ error: "Action non autorisée" });
-  }
-
-  services.splice(index, 1);
-  res.status(204).send();
-}
-
+async function getAllServices(req, res, next) { try { const filter = {}; if (req.query.categoryId) filter.categoryId = req.query.categoryId; if (req.query.q) filter.title = { $regex: req.query.q, $options: "i" }; res.json(await Service.find(filter).sort({ createdAt: -1 })); } catch (error) { next(error); } }
+async function getServiceById(req, res, next) { try { const service = await Service.findById(req.params.id); if (!service) return res.status(404).json({ error: "Service introuvable" }); res.json(service); } catch (error) { next(error); } }
+async function createService(req, res, next) { try { const { title, categoryId, price, description, image } = req.body; if (req.user.role !== "seller") return res.status(403).json({ error: "Seuls les prestataires peuvent publier un service" }); if (!title || !categoryId || !price || Number(price) <= 0) return res.status(400).json({ error: "title, categoryId et un prix valide sont requis" }); if (!await Category.findById(categoryId)) return res.status(400).json({ error: "Catégorie invalide" }); const service = await Service.create({ _id: `srv-${uuidv4().slice(0, 8)}`, title, categoryId, sellerId: req.user.id, price: Number(price), description: description || "", image: image || null }); res.status(201).json(service); } catch (error) { next(error); } }
+async function deleteService(req, res, next) { try { const service = await Service.findById(req.params.id); if (!service) return res.status(404).json({ error: "Service introuvable" }); if (service.sellerId !== req.user.id) return res.status(403).json({ error: "Action non autorisée" }); await service.deleteOne(); res.status(204).send(); } catch (error) { next(error); } }
 module.exports = { getAllServices, getServiceById, createService, deleteService };

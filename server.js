@@ -1,6 +1,8 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
+const { connectDatabase } = require("./src/config/database");
+const { seedDatabase } = require("./src/data/seed");
 
 const categoriesRoutes = require("./src/routes/categories.routes");
 const servicesRoutes = require("./src/routes/services.routes");
@@ -9,7 +11,10 @@ const ordersRoutes = require("./src/routes/orders.routes");
 
 const app = express();
 
-app.use(cors());
+const allowedOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(",").map((origin) => origin.trim())
+  : true;
+app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
 
 // Routes
@@ -34,6 +39,14 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Talento API démarrée sur http://localhost:${PORT}`);
+
+async function start() {
+  await connectDatabase();
+  await seedDatabase();
+  app.listen(PORT, () => console.log(`Talento API démarrée sur http://localhost:${PORT}`));
+}
+
+start().catch((error) => {
+  console.error("Impossible de démarrer l'API:", error.message);
+  process.exit(1);
 });
